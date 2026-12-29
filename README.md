@@ -46,7 +46,7 @@ npm run dev        # then open http://localhost:5173
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TD
     seed["Seed code"] --> streams["Separate random streams<br>terrain, technology, enemies"]
     streams --> sim["RunSimulation<br>plain TypeScript, 60 steps per second"]
     content["Content data<br>enemies, biomes, ages"] --> sim
