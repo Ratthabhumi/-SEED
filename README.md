@@ -1,100 +1,105 @@
 # -SEED เมล็ดพันธุ์แห่งอารยธรรม
 
-**One Seed. One Civilization. Infinite Futures.**
+A browser game in which one civilisation goes from stone tools to space in a single run. You move, your weapons fire on their own, and each level lets you pick one of three technologies. A short text code, the seed, decides the whole world, so anyone with the same seed and game version gets the same one.
 
-> Every seed is a different history. Take a civilization from stone tools to the stars — in a single run.
-> หนึ่งเมล็ด หนึ่งประวัติศาสตร์ จากศิลาสู่ดวงดาว
+> **Status: in development, version 0.2.0-dev.** Playable from source. There is no public release yet. Performance at 1080p and approval by human players are still open.
 
-**Status:** v0.1 playable vertical slice (itch.io HTML5). See `SESSION_HANDOFF.md` for the live state.
+![Stone Age combat: a hunter surrounded by enemies, with health at the bottom left and the goals for the next age at the top right](docs/screenshots/combat.jpg)
 
-## Gameplay loop
+| Choosing a technology | The technology tree |
+|---|---|
+| ![Three technology cards to choose from](docs/screenshots/technology-choice.jpg) | ![The technology tree for this run](docs/screenshots/technology-tree.jpg) |
 
-MOVE → AUTO ATTACK → KILL → COLLECT KNOWLEDGE → LEVEL UP → CHOOSE 1 OF 3 TECHNOLOGIES
-→ SYNERGIES → EPOCH MILESTONE → ADVANCE AGE → WORLD + ENEMIES + TECH EVOLVE
-→ REACH SPACE → ASCEND → NEXT WORLD → UNTIL DEATH → RUN CHRONICLE
+*Screenshots from the current `main` branch, seed `EPOCH-A7F2-K19X`.*
 
-## Controls (desktop)
+## Contents
+
+[How it plays](#how-it-plays) · [Run it](#run-it) · [Architecture](#architecture) · [Tests](#tests) · [Status](#what-is-done-and-what-is-not) · [AI assistance](#ai-assistance) · [License](#license)
+
+## How it plays
+
+Defeat enemies, collect knowledge, choose technologies, and meet the goal for your age to move on. The ages are Stone, Bronze, Iron, Industrial, Atomic and Space. After Space, the run continues in new worlds until you die.
+
+There are four starting groups (Hunters, Engineers, Resonant and Sentinels), and the text is in English and Thai.
 
 | Input | Action |
 |---|---|
-| WASD / Arrows | Move |
-| Move + Space | Dash in the movement direction (brief invulnerability) |
-| 1 / 2 / 3 or click | Choose upgrade card |
+| WASD or arrow keys | Move |
+| Space while moving | Dash |
+| 1, 2, 3 or click | Choose a technology |
+| F | Group ability |
+| T | Technology map |
 | Esc | Pause |
-| F3 | Debug / performance overlay |
+| F3 | Performance overlay |
 
-## Seed concept
+## Run it
 
-A shareable master seed (e.g. `EPOCH-A7F2-K19X`) deterministically derives terrain,
-biomes, the Tech DAG, enemy ecology, POIs, bosses, and ascension worlds via independent
-substreams. Same seed + same versions = same world. Seed identity = master seed +
-worldgen version + difficulty. Details: `docs/PROCEDURAL_GENERATION.md`.
+You need Node.js 22 or later.
 
-## Six ages
-
-Stone → Bronze → Iron → Industrial → Atomic → Space → **Ascension** (endless child worlds).
-Advancement needs minimum time + knowledge threshold + an age objective (never just a timer).
-
-## Quick start
-
-```powershell
+```bash
 npm install
-npm run dev        # local dev server
-npm run check      # typecheck + tests + production build
-npm run test:e2e   # Playwright Chromium smoke (needs production build)
+npm run dev        # then open http://localhost:5173
 ```
 
-## Zero-friction human playtest
+`npm run build` writes the finished game to `dist/`, and `npm run zip` packs it for itch.io ([release steps](docs/ITCH_RELEASE.md)).
 
-```powershell
-npm run qa:human    # dev server + local report sink → open http://localhost:5173/?qa=1
-# choose Origin → START PLAYTEST → play until PLAYTEST COMPLETE (auto-saves)
-npm run qa:finalize # sanitized summary + handoff section (docs only, no git)
+## Architecture
+
+```mermaid
+flowchart LR
+    seed["Seed code"] --> streams["Separate random streams<br>terrain, technology, enemies"]
+    streams --> sim["RunSimulation<br>plain TypeScript, 60 steps per second"]
+    content["Content data<br>enemies, biomes, ages"] --> sim
+    input["Keyboard and mouse"] -->|InputFrame| sim
+    sim -->|SimEvent and state| phaser["Phaser scenes<br>drawing and sound"]
 ```
 
-Raw reports stay in gitignored `test-results/human-playtests/`; only the
-sanitized `docs/playtests/latest-v020-engagement.md` is committable.
+- **The game rules know nothing about the screen.** `src/core/` does not import Phaser, so tests can run whole games without a browser.
+- **Each system has its own random stream.** Changing how something looks cannot move a mountain in someone's saved seed.
+- **The simulation uses a fixed time step**, so the same seed and the same input give the same result on a fast or slow computer.
 
-## Testing
+| Folder | Contents |
+|---|---|
+| `src/core/` | Rules: world, technology, combat, progress, saves |
+| `src/content/` | Numbers and definitions used for balancing |
+| `src/game/` | Phaser scenes, input and sound |
+| `src/i18n/` | English and Thai text |
+| `docs/ADR/` | Records of technical decisions |
 
-```powershell
-npm run test       # vitest: 160+ tests — seed/world/tech/director/sim/i18n/save/balance
-npm run typecheck
-npm run build
-npm run release:verify  # 17 artifact checks (root index.html, limits, licenses…)
-npm run test:e2e        # Playwright Chromium: smoke + 5 regression scenarios
+More detail: [architecture](docs/ARCHITECTURE.md), [world generation](docs/PROCEDURAL_GENERATION.md), [game design](docs/GAME_DESIGN.md).
+
+**Built with** TypeScript, Phaser 4, Vite, Vitest and Playwright.
+
+## Tests
+
+```bash
+npm run check           # types, unit tests, licence check and build
+npm run test:e2e        # browser tests, after a build
+npm run release:verify  # checks the release package
 ```
 
-## Architecture overview
+On 29 December 2026, `npm run check` passed on `main` with 556 tests. They include fixed seeds with known results, 300 random seeds, and a replay check that compares two runs step by step. GitHub Actions runs the checks on Node.js 22 and 24, and the browser tests in Chromium.
 
-- `src/core/` — framework-free authoritative logic, including the pure
-  `sim/RunSimulation` (one instance per run; input in as `InputFrame`, effects
-  out as `SimEvent`). **No Phaser/DOM/storage imports.**
-- `src/content/` — authored data (enemy lineages, biomes, civ layers). Tuning lives here.
-- `src/game/` — Phaser adapter: renders state, samples input, plays audio.
-- `src/i18n/` — English + Thai, key parity enforced by test.
-- `tests/` + `e2e/` — deterministic golden-seed + 300-seed fuzz + replay-hash
-  tests, plus a Chromium smoke test.
+`npm run qa:human` starts a guided session for a human player and saves a report on your computer. Raw reports are not committed.
 
-Deterministic generation: seeded `xoshiro128**` substreams per subsystem + stateless
-coordinate hashing for spatial features, so cosmetic changes can never shift terrain.
+## What is done and what is not
 
-## Build / itch release
+| Part | State |
+|---|---|
+| Six ages, bosses, technology tree and new worlds after Space | Implemented |
+| Same seed gives the same world and result | Implemented and tested |
+| English and Thai text | Implemented, and a test checks that both have the same entries |
+| Smooth play at 1080p on integrated graphics | Not met: the last strict test passed 12 of 24 conditions ([report](docs/V37_READINESS.md)) |
+| Full character animation | Not done. Characters use a few painted poses |
+| Approval of the art and feel by human players | Open |
+| Public release | Planned |
 
-```powershell
-npm run build
-npm run zip      # → release/seed-web-v0.1.0.zip (index.html at root)
-```
+## AI assistance
 
-Upload procedure: `docs/ITCH_RELEASE.md`.
+The code, text and balance values were written with AI coding tools and reviewed by me. The painted characters, enemies, weapons and ground were generated with OpenAI's image model. Their prompts and sources are recorded in [`docs/art/GENERATION_RECORD.json`](docs/art/GENERATION_RECORD.json).
 
-## Credits / licensing
+The game does not use AI while it runs. Worlds come from its own seeded algorithms, and the sound effects are made in code.
 
-See `CREDITS.md` and `LICENSE` (MIT).
+## License
 
-## AI-assistance disclosure
-
-Code, text, and balance in this repository were produced with LLM coding assistance
-(OpenCode + Muse Spark) and reviewed by the maintainer. All procedural content is
-generated at runtime by the game's own deterministic algorithms — that is core gameplay,
-not generative-AI output. No copyrighted game assets, code, or text were copied.
+[MIT](LICENSE). Third-party software and fonts are listed in [CREDITS.md](CREDITS.md).
